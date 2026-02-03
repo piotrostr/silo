@@ -7,9 +7,23 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use colored::Colorize;
+use local_ip_address::local_ip;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+use std::sync::OnceLock;
 use tower_http::cors::{Any, CorsLayer};
+
+static SILO_HOST: OnceLock<String> = OnceLock::new();
+
+fn get_host() -> &'static str {
+    SILO_HOST.get_or_init(|| {
+        std::env::var("SILO_HOST").unwrap_or_else(|_| {
+            local_ip()
+                .map(|ip| ip.to_string())
+                .unwrap_or_else(|_| "localhost".to_string())
+        })
+    })
+}
 
 const INJECT_JS: &str = r#"((u)=>{const n=typeof navigator!=='undefined'&&navigator.product==='ReactNative',w=typeof window!=='undefined'&&(window.ReactNativeWebView||window.parent!==window),s=n?'rn-native':w?'rn-webview':'web';let b=[],t=null;const f=()=>{if(!b.length)return;const e=b;b=[];t=null;fetch(u+'/logs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(e)}).catch(()=>{})};const p=(l,a)=>{b.push({level:l,source:s,message:a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '),data:a.length>1||typeof a[0]!=='string'?a:undefined,timestamp:new Date().toISOString()});if(!t)t=setTimeout(f,50)};['log','info','warn','error','debug'].forEach(l=>{const o=console[l];console[l]=(...a)=>{o.apply(console,a);p(l,a)}});console.log('[silo]',s)})"#;
 
@@ -93,8 +107,7 @@ async fn handle_batch(Json(entries): Json<Vec<LogEntry>>) -> StatusCode {
 
 async fn serve_js() -> impl IntoResponse {
     let port = std::env::var("PORT").unwrap_or_else(|_| "3033".to_string());
-    let host = std::env::var("SILO_HOST").unwrap_or_else(|_| "localhost".to_string());
-    let js = format!("{}('http://{}:{}')", INJECT_JS, host, port);
+    let js = format!("{}('http://{}:{}')", INJECT_JS, get_host(), port);
     ([(header::CONTENT_TYPE, "application/javascript")], js)
 }
 
@@ -119,12 +132,13 @@ async fn main() {
         .unwrap_or(3033);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
 
+    let host = get_host();
     println!("{}", "silo".bold().green());
-    println!("listening on {}", addr.to_string().cyan());
+    println!("listening on {} ({})", format!("{}:{}", host, port).cyan(), addr);
     println!();
     println!("inject via:");
-    println!("  {}", format!("<script src=\"http://localhost:{}/silo.js\"></script>", port).dimmed());
-    println!("  {}", format!("eval(await fetch('http://localhost:{}/silo.js').then(r=>r.text()))", port).dimmed());
+    println!("  {}", format!("<script src=\"http://{}:{}/silo.js\"></script>", host, port).dimmed());
+    println!("  {}", format!("eval(await fetch('http://{}:{}/silo.js').then(r=>r.text()))", host, port).dimmed());
     println!();
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
