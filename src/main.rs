@@ -106,8 +106,15 @@ async fn handle_batch(Json(entries): Json<Vec<LogEntry>>) -> StatusCode {
 }
 
 async fn serve_js() -> impl IntoResponse {
-    let port = std::env::var("PORT").unwrap_or_else(|_| "3033".to_string());
-    let js = format!("{}('http://{}:{}')", INJECT_JS, get_host(), port);
+    let host = get_host();
+    let is_deployed = host.contains(".app") || host.contains(".dev") || host.contains(".fly");
+    let url = if is_deployed {
+        format!("https://{}", host)
+    } else {
+        let port = std::env::var("PORT").unwrap_or_else(|_| "3033".to_string());
+        format!("http://{}:{}", host, port)
+    };
+    let js = format!("{}('{}')", INJECT_JS, url);
     ([(header::CONTENT_TYPE, "application/javascript")], js)
 }
 
