@@ -8,9 +8,13 @@ install:
     cargo install --path .
 
 deploy:
+    #!/usr/bin/env bash
+    brew list flyctl &>/dev/null || brew install flyctl
     fly deploy
 
 logs:
+    #!/usr/bin/env bash
+    brew list flyctl &>/dev/null || brew install flyctl
     fly logs -a silo-piotrek
 
 # Cloudflare tunnel for remote access
