@@ -131,7 +131,7 @@ async fn main() {
         .route("/silo.js", get(serve_js))
         .route("/log", post(handle_log))
         .route("/logs", post(handle_batch))
-        .route("/healthz", get(|| async { StatusCode::OK }))
+        .route("/healthz", get(|| async { Json(serde_json::json!({"status": "ok"})) }))
         .layer(cors);
 
     let port: u16 = std::env::var("PORT")
